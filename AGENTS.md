@@ -43,12 +43,40 @@ This document contains non-negotiable architectural rules. Violating these rules
 - **Code Quality Review** → `.opencode/agents/code-reviewer.md`
 - **Code Audit** → `.opencode/agents/code-audit.md`
 - **Doc Gardener** → `.opencode/agents/doc-gardener.md`
+- **Electron QA** → `.opencode/agents/electron-qa.md`
+- **Testid Inserter** → `.opencode/agents/testid-inserter.md`
 
 **How to use agents:**
 
 - Read the agent file to understand its role and capabilities
 - Use the Task tool to invoke: `Launch {agent-name} with session_id="{id}" to {task}`
 - Agent creates plan in `.opencode/plans/`, then you execute it
+
+### QA Workflow — run in parallel
+
+When running a QA cycle, launch **both agents simultaneously** so the `testid-inserter` populates `data-testid` attributes while `electron-qa` prepares its session plan. The QA agent must wait for `testid-inserter` to finish before starting browser interactions.
+
+```
+┌─────────────────────────────┐   ┌─────────────────────────────┐
+│      testid-inserter        │   │         electron-qa          │
+│                             │   │                              │
+│  1. Scan renderer TSX files │   │  1. Load agent-browser       │
+│  2. Insert missing          │   │     skills (core + electron) │
+│     data-testid attributes  │   │  2. Discover launch command  │
+│  3. Verify no gaps remain   │   │  3. Wait for testid-inserter │
+│  4. Report files changed    │   │     to complete              │
+│                             │   │  4. Launch Forge with CDP    │
+└─────────────────────────────┘   │  5. Run full feature QA      │
+                                  │  6. Produce qa/report.md     │
+                                  └─────────────────────────────┘
+```
+
+**How to invoke:**
+
+```
+Task 1: Launch testid-inserter to scan src/ and insert all missing data-testid attributes following .opencode/rules/testability.md
+Task 2: Launch electron-qa to prepare session plan and load agent-browser skills — begin browser interactions only after testid-inserter completes
+```
 
 ## Documentation Map
 
@@ -113,6 +141,17 @@ This document contains non-negotiable architectural rules. Violating these rules
 | `state-management.md`     | `src/**/*.{ts,tsx}`   | electron-store in main, Zustand in renderer, cross-process sync |
 | `performance.md`          | `src/**/*.{ts,tsx}`   | Lazy routes, IPC batching, virtual scrolling, memory cleanup |
 | `testing.md`              | `src/**/*.{ts,tsx}`   | Vitest + RTL + Playwright pyramid, mocking window.api        |
+| `testability.md`          | `src/**/*.{ts,tsx}`   | `data-testid` on all interactive and key container elements  |
+| `commands.md`             | `src/**/*.{ts,tsx}`   | Exact pnpm commands with flags — no discovery needed         |
+| `permissions.md`          | `src/**/*.{ts,tsx}`   | Always / Ask / Never — what the agent can do autonomously    |
+| `quality-gates.md`        | `src/**/*.{ts,tsx}`   | Measurable thresholds: complexity, coverage, nesting caps    |
+| `architecture-decisions.md` | `src/**/*.{ts,tsx}` | WHY non-obvious decisions were made — do not "fix" these     |
+| `drizzle-sqlite.md`       | `src/main/**/*.{ts,tsx}` | Drizzle ORM + better-sqlite3 patterns, schema, migrations |
+| `ai-sdk.md`               | `src/main/**/*.{ts,tsx}` | Vercel AI SDK: context, generateObject, streaming, schemas |
+| `error-handling.md`       | `src/**/*.{ts,tsx}`   | IPCResult contract, error codes, renderer surfacing pattern  |
+| `accessibility.md`        | `src/renderer/**/*.{ts,tsx}` | Keyboard contracts, ARIA, focus management, reduced-motion |
+| `react-router.md`         | `src/renderer/**/*.{ts,tsx}` | React Router v7 SPA routing — NOT TanStack, NOT Next.js  |
+| `motion.md`               | `src/renderer/**/*.{ts,tsx}` | Animation tokens, flashcard flip, page transitions, rules |
 
 ## Available Skills
 
@@ -129,6 +168,16 @@ This document contains non-negotiable architectural rules. Violating these rules
 | `zod-4`                            | Zod v4 schema validation, IPC channel schemas, breaking changes from v3 | [.opencode/skills/zod-4](.opencode/skills/zod-4/SKILL.md)                                                 | Creating or updating Zod schemas (especially IPC channel schemas)    |
 | `grill-me`                         | Adversarial questioning to stress-test plans and decisions             | [.opencode/skills/grill-me](.opencode/skills/grill-me/SKILL.md)                                           | Reviewing an architecture decision or implementation plan            |
 | `thermo-nuclear-code-quality-review` | Extremely strict maintainability and abstraction quality audit       | [.opencode/skills/thermo-nuclear-code-quality-review](.opencode/skills/thermo-nuclear-code-quality-review/SKILL.md) | Deep code quality review or refactoring audit |
+| `electron-agent-browser`           | Electron desktop app automation via CDP — connect, snapshot, interact | [.opencode/skills/electron-agent-browser](.opencode/skills/electron-agent-browser/SKILL.md) | Automating or testing Forge as a running Electron app |
+
+### External Skills (→ `.agents/skills/`)
+
+| Skill | Description | Source | Trigger |
+| ----- | ----------- | ------- | ------- |
+| `vercel-react-best-practices` | 70 React performance rules from Vercel Engineering (waterfalls, bundle size, re-renders) | [.agents/skills/vercel-react-best-practices](.agents/skills/vercel-react-best-practices/SKILL.md) | Writing or reviewing React components, hooks, data fetching, or bundle optimization |
+| `electron`                    | Electron patterns: IPC, process separation, auto-updater, native menus, security checklist | [.agents/skills/electron](.agents/skills/electron/SKILL.md) | Building Electron main process features, IPC handlers, window management, or native OS integration |
+| `agent-browser`               | Browser automation CLI via CDP — sessions, snapshots, element refs, screenshots | [.agents/skills/agent-browser](.agents/skills/agent-browser/SKILL.md) | Any browser or Electron automation task (used by the `electron-qa` agent) |
+| `ai-sdk`                      | Vercel AI SDK: generateText, streamText, generateObject, tool calling, agents, providers | [.agents/skills/ai-sdk](.agents/skills/ai-sdk/SKILL.md) | Building AI features, writing prompts, structured output, streaming, or multi-provider setup |
 
 ## How Skills Work
 
